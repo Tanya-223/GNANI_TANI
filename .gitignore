@@ -1,0 +1,21 @@
+# secrets - NEVER commit (holds the live Gnani/Gemini keys)
+config/.env
+
+# raw + working audio (4.8 GB, not part of the repo)
+data/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+# build artifacts
+output/_report.html
+docs/_preview.png
+
+# the 533 MB of segment wavs - ship these as a separate dataset archive,
+# not in git (keep the manifests/metadata, which are small and text)
+output/segments/
+
+# the packaged dataset archive (upload to Drive, do not commit)
+gnani_asr_dataset.zip

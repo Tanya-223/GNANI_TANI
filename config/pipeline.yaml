@@ -1,0 +1,107 @@
+# ============================================================================
+# Multilingual ASR Dataset Curation Pipeline — configuration
+# This file is the single source of truth for models, thresholds, and I/O.
+# It is hashed into every segment's metadata for reproducibility (Stage 7).
+# ============================================================================
+
+project:
+  name: multilingual-asr-curation
+  description: >
+    Consensus-driven, reference-free curation pipeline that turns unlabelled
+    conversational audio into validated, speaker-wise supervised ASR data.
+    Primary ASR = Gnani/Vachana Prisma; independent cross-checker = open model.
+  version: 0.1.0
+
+io:
+  raw_dir: data/raw/combined_audio
+  work_dir: data/work           # resampled 16k mono intermediates
+  segments_dir: output/segments # final single-channel speaker-wise utterances
+  manifest_dir: output/manifests
+  target_sample_rate: 16000
+  target_channels: 1            # downmix stereo -> mono
+
+# ---- Stage 1: segmentation + diarization -----------------------------------
+segmentation:
+  vad: silero                   # non-gated, torch-hub
+  diarizer: pyannote/speaker-diarization-3.1   # gated: needs HF token
+  diarizer_fallback: speechbrain-ecapa+spectral # non-gated fallback
+  min_utt_sec: 1.0
+  max_utt_sec: 20.0
+  split_on_silence_sec: 0.5
+  drop_empty: true
+
+# ---- Stage 2: language identification --------------------------------------
+language_id:
+  primary: vachana_prisma       # built-in LID (claims ~98%)
+  secondary: speechbrain/lang-id-voxlingua107-ecapa  # short-utt second opinion
+  duration_buckets_sec: [1, 3, 5, 10]   # report LID accuracy per bucket
+  detect_code_switch: true
+
+# ---- Stage 3: transcription (TWO independent models) -----------------------
+transcription:
+  primary: vachana_prisma       # telephony + code-mix + Indian langs
+  secondary: mlx-whisper/large-v3-turbo   # Apple-Silicon optimized cross-checker
+  word_timestamps: true
+  emit_token_confidence: true
+
+# ---- Stage 4: reference-free quality estimation ----------------------------
+quality:
+  signals:
+    - asr_confidence          # avg log-prob / token entropy
+    - inter_model_cer         # CER between primary & secondary transcripts
+    - alignment_score         # forced-alignment confidence (whisperx/MMS)
+    - lm_perplexity           # fluency via LLM (Evon) or small LM
+    - speaking_rate           # chars/sec sanity
+  calibrate_on_gold: true     # fit logistic accept-classifier on small human set
+  report: [signal_vs_wer_corr, roc_auc, ece]
+
+# ---- Stage 5: error / hallucination detection ------------------------------
+anomaly:
+  hallucination:
+    max_ngram_repeat_ratio: 0.3
+    max_gzip_compression_ratio: 2.4   # Whisper heuristic
+    flag_text_in_vad_silence: true
+    use_no_speech_prob: true
+  incomplete:
+    min_chars_per_sec: 2.0
+    max_unaligned_audio_frac: 0.4
+
+# ---- Stage 6: disagreement arbitration (the centerpiece) -------------------
+arbitration:
+  method: stacked_meta_classifier   # over all Stage-4/5 signals
+  llm_judge: vachana_evon           # arbitrate ambiguous cases
+  tiers:
+    auto_accept_min_score: 0.85
+    auto_reject_max_score: 0.35
+    # in-between -> human_review queue
+  active_learning: expected_information_gain   # rank review queue
+  report: [fleiss_kappa, tier_fractions, review_yield]
+
+# ---- Stage 7: metadata + output --------------------------------------------
+output_format:
+  manifest: lhotse              # + plain JSONL mirror
+  partition_by: [language, quality_tier]
+  retain_fields:
+    - segment_id
+    - source_file
+    - start_sec
+    - end_sec
+    - duration_sec
+    - sample_rate
+    - channels
+    - speaker_id_local
+    - speaker_id_global
+    - language
+    - code_switch_spans
+    - transcript
+    - transcript_normalized
+    - word_timestamps
+    - word_confidences
+    - qc_signals            # all Stage-4/5 raw signals
+    - quality_score
+    - quality_tier          # accept | review | reject
+    - human_review_flag
+    - snr_db
+    - model_versions
+    - pipeline_config_hash
+    - processed_at
