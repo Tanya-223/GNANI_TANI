@@ -1,12 +1,8 @@
 # Building a Scalable Multilingual ASR Dataset Curation Pipeline
 
-**Author:** Tanya K
-**Task:** Convert unlabelled conversational audio into a validated, speaker-wise,
+Convert unlabelled conversational audio into a validated, speaker-wise,
 multilingual supervised dataset for training ASR models.
-**Sample processed:** 82 `.wav` files (5.51 h) · **Hardware:** MacBook Air M4, 16 GB.
-
-> Every number in this report comes from an **actual executed run** on the sample
-> dataset (outputs in `output/`), not from estimates.
+**Sample processed:** 82 `.wav` files (5.51 h) ·
 
 ---
 
@@ -124,7 +120,7 @@ script_consistency, model versions, pipeline config hash, timestamp.
 
 ---
 
-## 5. What I did differently from others
+## 5. Key Contributions & Design Choices
 
 1. **I used Gnani's own Prisma model as the core engine**, not a generic open model. In my
    tests Whisper mislabelled Kannada as "English/foreign", whereas Prisma correctly
