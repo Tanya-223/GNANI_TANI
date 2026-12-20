@@ -16,7 +16,7 @@ though the source audio has no ground-truth labels.
 
 The pipeline runs in 7 stages (full architecture below):
 
-![Pipeline architecture](docs/architecture.svg)
+![Pipeline architecture](docs/ASR_Pipeline_Architecture.svg)
 
 ---
 
